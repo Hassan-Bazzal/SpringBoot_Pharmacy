@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>User Dashboard - Purchase Medicines</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 2rem;
+            max-width: 900px;
+            margin: auto;
+        }
+        h2, h3 {
+            color: #2c3e50;
+            margin-bottom: 1rem;
+        }
+        section {
+            background: #fff;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 0.75rem;
+            text-align: left;
+        }
+        th {
+            background-color: #f0f0f0;
+            color: #333;
+        }
+        input[type="number"], input[type="password"] {
+            padding: 0.5rem;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            width: 70px;
+        }
+        button {
+            background: #4facfe;
+            color: white;
+            font-weight: 600;
+            border: none;
+            border-radius: 6px;
+            padding: 0.5rem 1rem;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #00c3ff;
+        }
+        ul {
+            padding-left: 1.2rem;
+        }
+        form {
+            display: grid;
+            gap: 0.6rem;
+            margin-top: 1rem;
+        }
+        #receipt {
+            margin-top: 1rem;
+            background: #e6f7ed;
+            padding: 1rem;
+            border-radius: 8px;
+            border-left: 4px solid #27ae60;
+        }
+    </style>
+</head>
+<body>
+
+<h2>Welcome to the Pharmacy!</h2>
+
+<section>
+    <h3>🧾 Select Medicines to Purchase</h3>
+    <table id="medicineTable">
+        <thead>
+        <tr>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Available</th>
+            <th>Quantity</th>
+            <th>Add</th>
+        </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</section>
+
+<section>
+    <h3>🛒 Cart</h3>
+    <ul id="cartList"></ul>
+    <button onclick="submitPurchase()">Submit Purchase</button>
+</section>
+
+<section id="receipt"></section>
+
+<section>
+    <h3>🔐 Change Password</h3>
+    <form onsubmit="changePassword(); return false;">
+        <input type="password" id="currentPassword" placeholder="Current Password" required />
+        <input type="password" id="newPassword" placeholder="New Password" required />
+        <button type="submit">Change Password</button>
+    </form>
+</section>
+
+<script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+        alert('Please log in first.');
+        window.location.href = 'Login.html';
+    }
+
+    let medicines = [];
+    const cart = [];
+
+    async function changePassword() {
+        const currentPassword = document.getElementById('currentPassword').value;
+        const newPassword = document.getElementById('newPassword').value;
+        const username = localStorage.getItem('username');
+        try {
+            const res = await fetch('http://localhost:8080/api/auth/change-password', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token
+                },
+                body: JSON.stringify({ username, currentPassword, newPassword })
+            });
+
+            const msg = await res.text();
+            if (!res.ok) throw new Error(msg);
+            alert(msg);
+        } catch (err) {
+            alert('Error: ' + err.message);
+            console.error('Password change error:', err);
+        }
+    }
+
+    async function loadMedicines() {
+        const res = await fetch('http://localhost:8080/api/medicines', {
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        medicines = await res.json();
+        const tbody = document.querySelector('#medicineTable tbody');
+        tbody.innerHTML = '';
+
+        medicines.forEach(med => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+        <td>${med.name}</td>
+        <td>$${med.sellingPrice.toFixed(2)}</td>
+        <td>${med.quantity}</td>
+        <td><input type="number" min="1" max="${med.quantity}" id="qty-${med.id}" value="1"></td>
+        <td><button onclick="addToCart(${med.id})">Add</button></td>
+      `;
+            tbody.appendChild(row);
+        });
+    }
+
+    function addToCart(medId) {
+        const med = medicines.find(m => m.id === medId);
+        const qty = parseInt(document.getElementById(`qty-${medId}`).value);
+        if (isNaN(qty) || qty < 1 || qty > med.quantity) {
+            alert('Invalid quantity');
+            return;
+        }
+        const existing = cart.find(item => item.medicineId === medId);
+        if (existing) {
+            existing.quantity += qty;
+        } else {
+            cart.push({ medicineId: medId, quantity: qty });
+        }
+        renderCart();
+    }
+
+    function renderCart() {
+        const ul = document.getElementById('cartList');
+        ul.innerHTML = '';
+        cart.forEach(item => {
+            const med = medicines.find(m => m.id === item.medicineId);
+            const li = document.createElement('li');
+            li.textContent = `${med.name} x ${item.quantity}`;
+            ul.appendChild(li);
+        });
+    }
+
+    async function submitPurchase() {
+        if (cart.length === 0) {
+            alert('Cart is empty!');
+            return;
+        }
+        const res = await fetch('http://localhost:8080/api/purchases', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({ items: cart })
+        });
+
+        if (!res.ok) {
+            alert('Purchase failed.');
+            return;
+        }
+
+        const receipt = await res.json();
+        displayReceipt(receipt);
+        cart.length = 0;
+        renderCart();
+        loadMedicines();
+    }
+
+    function displayReceipt(receipt) {
+        const div = document.getElementById('receipt');
+        div.innerHTML = `
+      <h3>✅ Purchase Successful</h3>
+      <p><strong>ID:</strong> ${receipt.purchaseId}</p>
+      <p><strong>User:</strong> ${receipt.username}</p>
+      <p><strong>Time:</strong> ${new Date(receipt.timestamp).toLocaleString()}</p>
+      <p><strong>Total:</strong> $${receipt.totalPrice.toFixed(2)}</p>
+      <h4>Items:</h4>
+      <ul>
+        ${receipt.lines.map(line => `
+          <li>${line.medicineName} x ${line.quantity} = $${line.subTotal.toFixed(2)}</li>
+        `).join('')}
+      </ul>
+    `;
+    }
+
+    loadMedicines();
+</script>
+</body>
+</html>

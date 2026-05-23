@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Admin Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #f4f6f8;
+      margin: 0;
+      padding: 2rem;
+    }
+    h2 {
+      text-align: center;
+      margin-bottom: 2rem;
+      color: #333;
+    }
+    section {
+      background-color: white;
+      padding: 1.5rem;
+      border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+      margin-bottom: 2rem;
+    }
+    h3 {
+      margin-top: 0;
+      color: #2c3e50;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 0.75rem;
+      text-align: left;
+    }
+    th {
+      background-color: #f0f0f0;
+      color: #333;
+    }
+    input, select, button {
+      padding: 0.6rem;
+      margin: 0.4rem 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 1rem;
+      width: 100%;
+    }
+    button {
+      background-color: #4facfe;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background-color: #00c3ff;
+    }
+    .actions {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    .actions button {
+      width: 100%;
+    }
+    ul {
+      padding-left: 1.2rem;
+    }
+    form {
+      display: grid;
+      gap: 0.6rem;
+      margin-top: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+<h2>🛠 Admin Dashboard</h2>
+
+<section>
+  <h3>Manage Medicines</h3>
+  <table id="medicineTable">
+    <thead>
+    <tr>
+      <th>Name</th>
+      <th>Cost</th>
+      <th>Selling</th>
+      <th>Quantity</th>
+      <th>Expiration Date</th>
+      <th>Actions</th>
+    </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <!-- Edit Modal (Hidden by Default) -->
+  <div id="editModal" style="display:none; position: fixed; top: 10%; left: 50%; transform: translateX(-50%);
+    background: #fff; padding: 1.5rem; border: 1px solid #ccc; border-radius: 10px; box-shadow: 0 5px 20px rgba(0,0,0,0.2); max-width: 400px; width: 90%;">
+    <h3>Edit Medicine</h3>
+    <form id="editForm">
+      <input type="hidden" id="editId" />
+      <label>Name:
+        <input type="text" id="editName" disabled />
+      </label><br>
+      <label>Cost Price:
+        <input type="number" id="editCost" step="0.01" />
+      </label><br>
+      <label>Selling Price:
+        <input type="number" id="editSell" step="0.01" />
+      </label><br>
+      <label>Quantity:
+        <input type="number" id="editQty" />
+      </label><br>
+      <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+        <button type="submit">Save</button>
+        <button type="button" onclick="closeEditModal()" style="background: #ccc; color: black;">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+</section>
+
+<section>
+  <h3>Add New Medicine</h3>
+  <form id="addMedicineForm">
+    <input type="text" id="name" placeholder="Name" required />
+    <input type="number" id="costPrice" placeholder="Cost Price" required />
+    <input type="number" id="sellingPrice" placeholder="Selling Price" required />
+    <input type="number" id="quantity" placeholder="Quantity" required />
+    <input type="date" id="expirationDate" required />
+    <button type="submit">Add Medicine</button>
+  </form>
+</section>
+
+<section>
+  <h3>Create New User</h3>
+  <form id="createUserForm">
+    <input type="text" id="newUsername" placeholder="Username" required minlength="3" maxlength="20" />
+    <input type="password" id="newPassword" placeholder="Password" />
+    <select id="newRole">
+      <option value="ROLE_USER">User</option>
+      <option value="ROLE_ADMIN">Admin</option>
+    </select>
+    <button type="submit">Create User</button>
+  </form>
+</section>
+
+<section>
+  <h3>Stock Notifications</h3>
+  <p><strong>Low Stock:</strong></p>
+  <ul id="lowStock"></ul>
+  <p><strong>Out of Stock:</strong></p>
+  <ul id="outOfStock"></ul>
+</section>
+
+<section>
+  <h3>Other Actions</h3>
+  <div class="actions">
+    <button onclick="window.location.href='purchase-history.html'">📦 View Purchase History</button>
+    <button onclick="window.location.href='logs-and-stats.html'">📊 View Logs & Statistics</button>
+  </div>
+</section>
+
+<section>
+  <h3>Change Password</h3>
+  <form onsubmit="changePassword(); return false;">
+    <input type="password" id="currentPassword" placeholder="Current Password" required />
+    <input type="password" id="newPass" placeholder="New Password" required />
+    <button type="submit">Change Password</button>
+  </form>
+</section>
+
+<script>
+  async function changePassword() {
+    const currentPassword = document.getElementById('currentPassword').value;
+    const newPassword = document.getElementById('newPass').value;
+    const username = localStorage.getItem('username');
+    const token = localStorage.getItem('token');
+
+    try {
+      const res = await fetch('http://localhost:8080/api/auth/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ username, currentPassword, newPassword })
+      });
+
+      const msg = await res.text();
+      if (!res.ok) throw new Error(msg);
+      alert(msg);
+    } catch (err) {
+      alert('Error: ' + err.message);
+      console.error('Password change error:', err);
+    }
+  }
+</script>
+
+
+<script>
+  const token = localStorage.getItem('token');
+  if (!token) {
+    alert('Please log in as Admin.');
+    window.location.href = 'Login.html';
+  }
+
+  async function loadMedicines() {
+    const res = await fetch('http://localhost:8080/api/medicines', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    const medicines = await res.json();
+    const tbody = document.querySelector('#medicineTable tbody');
+    tbody.innerHTML = '';
+    medicineCache = medicines; // Store medicines globally
+    medicines.forEach(med => {
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td>${med.name}</td>
+        <td>$${med.costPrice.toFixed(2)}</td>
+        <td>$${med.sellingPrice.toFixed(2)}</td>
+        <td>${med.quantity}</td>
+        <td>${med.expirationDate}</td>
+        <td>
+          <button onclick="editMedicine(${med.id})">Edit</button>
+          <button onclick="deleteMedicine(${med.id})">Delete</button>
+        </td>
+      `;
+      tbody.appendChild(row);
+    });
+  }
+
+  document.getElementById('addMedicineForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const name = document.getElementById('name').value;
+    const costPrice = parseFloat(document.getElementById('costPrice').value);
+    const sellingPrice = parseFloat(document.getElementById('sellingPrice').value);
+    const quantity = parseInt(document.getElementById('quantity').value, 10);
+    const expirationDate = document.getElementById('expirationDate').value;
+
+    const res = await fetch('http://localhost:8080/api/medicines', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({ name, costPrice, sellingPrice, quantity, expirationDate })
+    });
+
+    if (res.ok) {
+      alert('Medicine added successfully!');
+      loadMedicines();
+    } else {
+      alert('Error adding medicine');
+    }
+  });
+
+  function editMedicine(id) {
+    alert(`Editing medicine with ID: ${id}`);
+  }
+
+  async function deleteMedicine(id) {
+    if (!confirm('Are you sure you want to delete this medicine?')) return;
+
+    const res = await fetch(`http://localhost:8080/api/medicines/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+
+    if (res.ok) {
+      alert('Medicine deleted!');
+      loadMedicines();
+    } else {
+      alert('Failed to delete medicine');
+    }
+  }
+
+  async function loadStockNotifications() {
+    const res = await fetch('http://localhost:8080/api/medicines/notifications', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    const data = await res.json();
+
+    const lowStockList = document.getElementById('lowStock');
+    const outOfStockList = document.getElementById('outOfStock');
+
+    lowStockList.innerHTML = '';
+    outOfStockList.innerHTML = '';
+
+    data.lowStock.forEach(item => {
+      const li = document.createElement('li');
+      li.textContent = `${item.name} - ${item.quantity} left`;
+      lowStockList.appendChild(li);
+    });
+
+    data.outOfStock.forEach(item => {
+      const li = document.createElement('li');
+      li.textContent = `${item.name} - Out of stock`;
+      outOfStockList.appendChild(li);
+    });
+  }
+
+  document.getElementById('createUserForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const username = document.getElementById('newUsername').value;
+    const password = document.getElementById('newPassword').value;
+    const role = document.getElementById('newRole').value;
+
+    const res = await fetch('http://localhost:8080/api/auth/register', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({ username, password, role })
+    });
+
+    if (res.status === 201) {
+      alert('User created successfully!');
+      e.target.reset();
+    } else if (res.status === 403) {
+      alert('Access denied: Admins only.');
+    } else {
+      const msg = await res.text();
+      alert('Failed to create user: ' + msg);
+    }
+  });
+
+  loadMedicines();
+  loadStockNotifications();
+  // Show edit modal and prefill fields
+  function editMedicine(id) {
+    const med = medicineCache.find(m => m.id === id);
+    if (!med) return alert('Medicine not found.');
+
+    document.getElementById('editId').value = med.id;
+    document.getElementById('editName').value = med.name;
+    document.getElementById('editCost').value = med.costPrice;
+    document.getElementById('editSell').value = med.sellingPrice;
+    document.getElementById('editQty').value = med.quantity;
+
+    document.getElementById('editModal').style.display = 'block';
+  }
+
+  // Close the modal
+  function closeEditModal() {
+    document.getElementById('editModal').style.display = 'none';
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('editForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+
+      const id = document.getElementById('editId').value;
+      const costPrice = parseFloat(document.getElementById('editCost').value);
+      const sellingPrice = parseFloat(document.getElementById('editSell').value);
+      const quantity = parseInt(document.getElementById('editQty').value, 10);
+
+      const token = localStorage.getItem('token');
+
+      const res = await fetch(`http://localhost:8080/api/medicines/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ costPrice, sellingPrice, quantity })
+      });
+
+      const msg = await res.text();
+      if (res.ok) {
+        alert('Medicine updated!');
+        closeEditModal();
+        loadMedicines();
+      } else {
+        alert('Failed to update: ' + msg);
+      }
+    });
+  });
+
+
+</script>
+
+</body>
+<script>
+  // Handle edit form submission
+  document.getElementById('editForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+
+    const id = document.getElementById('editId').value;
+    const costPrice = parseFloat(document.getElementById('editCost').value);
+    const sellingPrice = parseFloat(document.getElementById('editSell').value);
+    const quantity = parseInt(document.getElementById('editQty').value, 10);
+    const token = localStorage.getItem('token');
+
+    try {
+      const res = await fetch(`http://localhost:8080/api/medicines/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ costPrice, sellingPrice, quantity })
+      });
+
+      const msg = await res.text();
+      if (!res.ok) throw new Error(msg);
+
+      alert('Medicine updated!');
+      closeEditModal();
+      loadMedicines();
+    } catch (err) {
+      console.error('Update failed:', err.message);
+      alert('Update failed: ' + err.message);
+    }
+  });
+</script>
+
+</html>

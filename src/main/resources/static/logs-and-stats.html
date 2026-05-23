@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Logs and Statistics</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f4f6f8;
+      padding: 2rem;
+      max-width: 1000px;
+      margin: auto;
+      color: #2c3e50;
+    }
+
+    h1, h2 {
+      text-align: center;
+      color: #34495e;
+      margin-bottom: 1rem;
+    }
+
+    section {
+      background: #fff;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+      border-radius: 10px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+
+    th, td {
+      padding: 0.75rem;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background-color: #f0f0f0;
+      font-weight: 600;
+    }
+
+    input[type="text"] {
+      padding: 0.5rem;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      width: 250px;
+      margin-right: 0.5rem;
+    }
+
+    button {
+      background: #4facfe;
+      color: white;
+      font-weight: 600;
+      border: none;
+      border-radius: 6px;
+      padding: 0.5rem 1rem;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background: #00c3ff;
+    }
+
+    form {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+
+    .muted {
+      color: #888;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+
+<h1>📊 Admin Logs & Statistics</h1>
+
+<section>
+  <h2>📅 Purchases Per Month</h2>
+  <table id="purchasesTable">
+    <thead>
+    <tr><th>Year</th><th>Month</th><th>Count</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<section>
+  <h2>💰 Profits Per Month</h2>
+  <table id="profitsTable">
+    <thead>
+    <tr><th>Year</th><th>Month</th><th>Profit ($)</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<section>
+  <h2>🔎 Search Purchases by User</h2>
+  <form onsubmit="fetchUserPurchases(); return false;">
+    <input type="text" id="usernameInput" placeholder="Enter username" required />
+    <button type="submit">Search</button>
+  </form>
+  <table id="userPurchasesTable">
+    <thead>
+    <tr><th>ID</th><th>Date</th><th>Total</th><th>Items</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<script>
+  const token = localStorage.getItem('token');
+  if (!token) {
+    alert('Access denied. Please log in as admin.');
+    window.location.href = 'Login.html';
+  }
+
+  async function loadMonthlyPurchases() {
+    try {
+      const res = await fetch('http://localhost:8080/api/stats/purchases/monthly', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+
+      if (!res.ok) {
+        console.error('Error fetching purchases:', res.statusText);
+        alert('Error fetching monthly purchases.');
+        return;
+      }
+
+      const data = await res.json();
+      const tbody = document.querySelector('#purchasesTable tbody');
+      tbody.innerHTML = '';
+
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="3" class="muted">No data available.</td></tr>';
+        return;
+      }
+
+      data.forEach(p => {
+        tbody.innerHTML += `<tr><td>${p.year}</td><td>${p.month}</td><td>${p.count}</td></tr>`;
+      });
+    } catch (e) {
+      console.error('Error loading monthly purchases:', e);
+      alert('Failed to load purchases data.');
+    }
+  }
+
+  async function loadMonthlyProfits() {
+    try {
+      const res = await fetch('http://localhost:8080/api/stats/profits/monthly', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+
+      const data = await res.json();
+      const tbody = document.querySelector('#profitsTable tbody');
+      tbody.innerHTML = '';
+
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="3" class="muted">No profit data available.</td></tr>';
+        return;
+      }
+
+      data.forEach(p => {
+        tbody.innerHTML += `<tr><td>${p.year}</td><td>${p.month}</td><td>$${p.profit.toFixed(2)}</td></tr>`;
+      });
+    } catch (e) {
+      console.error('Error loading profits:', e);
+      alert('Failed to load profits data.');
+    }
+  }
+
+  async function fetchUserPurchases() {
+    const username = document.getElementById('usernameInput').value;
+    try {
+      const res = await fetch(`http://localhost:8080/api/stats/purchases/user/${encodeURIComponent(username)}`, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+
+      const data = await res.json();
+      const tbody = document.querySelector('#userPurchasesTable tbody');
+      tbody.innerHTML = '';
+
+      if (!data.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="muted">No purchases found for "${username}".</td></tr>`;
+        return;
+      }
+
+      data.forEach(p => {
+        const date = new Date(p.timestamp).toLocaleDateString();
+        const items = p.lines.map(i =>
+                `${i.medicineName} x${i.quantity} = $${i.subTotal.toFixed(2)}`
+        ).join('<br>');
+
+        tbody.innerHTML += `
+          <tr>
+            <td>${p.purchaseId}</td>
+            <td>${date}</td>
+            <td>$${p.totalPrice.toFixed(2)}</td>
+            <td>${items}</td>
+          </tr>
+        `;
+      });
+    } catch (e) {
+      console.error('Error fetching purchases by user:', e);
+      alert('Failed to load user purchases.');
+    }
+  }
+
+  loadMonthlyPurchases();
+  loadMonthlyProfits();
+</script>
+
+</body>
+</html>
